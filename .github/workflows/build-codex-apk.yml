@@ -153,14 +153,19 @@ jobs:
           keystore="$RUNNER_TEMP/codex-release.keystore"
           aligned="$RUNNER_TEMP/codex-aligned.apk"
           trap 'rm -f "$keystore" "$aligned"' EXIT
-          printf %s "$KEYSTORE_BASE64" | base64 --decode > "$keystore"
+          printf %s "$KEYSTORE_BASE64" | tr -d ' \n\r\t' | base64 --decode > "$keystore"
+          echo "keystore bytes: $(stat -c%s "$keystore")"
+          keytool -list -keystore "$keystore" -storepass:env KEYSTORE_PASSWORD -alias "$KEY_ALIAS" | head -5
+          find src-tauri/gen/android/app/build/outputs/apk -name '*.apk' -print
           unsigned=$(find src-tauri/gen/android/app/build/outputs/apk -path '*/release/*-unsigned.apk' | head -n 1)
           : "${unsigned:?Missing unsigned APK}"
+          echo "unsigned APK: $unsigned"
           "$ANDROID_HOME/build-tools/$BUILD_TOOLS/zipalign" -P 16 -f 4 "$unsigned" "$aligned"
           "$ANDROID_HOME/build-tools/$BUILD_TOOLS/apksigner" sign \
-            --ks "$keystore" --ks-type PKCS12 --ks-key-alias "$KEY_ALIAS" \
+            --ks "$keystore" --ks-key-alias "$KEY_ALIAS" \
             --ks-pass env:KEYSTORE_PASSWORD --key-pass env:KEY_PASSWORD \
-            --v1-signing-enabled true \
+            --min-sdk-version 24 \
+            --v1-signing-enabled false \
             --v2-signing-enabled true \
             --v3-signing-enabled true \
             --out "$RUNNER_TEMP/CODEX-0.9.15-signed.apk" \
