@@ -1,0 +1,176 @@
+name: Build CODEX APK
+
+on:
+  push:
+    branches: [codex-mepage]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  android:
+    name: CODEX Android (signed)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 70
+    env:
+      NDK_VERSION: 28.2.13676358
+      BUILD_TOOLS: 36.0.0
+      SINGBOX_ANDROID_ABIS: arm64-v8a
+      CARGO_PROFILE_RELEASE_OPT_LEVEL: z
+      CARGO_PROFILE_RELEASE_LTO: thin
+      CARGO_PROFILE_RELEASE_CODEGEN_UNITS: "1"
+      CARGO_PROFILE_RELEASE_STRIP: "true"
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: Unpack CODEX source
+        run: |
+          if [ ! -f codex-source.zip ]; then
+            curl -L --fail --retry 3 -o codex-source.zip https://files.catbox.moe/gr33y8.zip
+          fi
+          echo "67734731933e391d0cad6854eb49a58f35405b71ca04d25ffe0c750e91c64932  codex-source.zip" | sha256sum -c -
+          unzip -q -o codex-source.zip
+          rm -f codex-source.zip
+          ls package.json src-tauri/tauri.conf.json
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 22
+          cache: npm
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: 17
+      - uses: actions/setup-go@v6
+        with:
+          go-version: '1.25.x'
+          cache-dependency-path: src-tauri/mobile-sing-box/go.sum
+      - name: Install Android SDK and NDK
+        run: |
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-36" "build-tools;$BUILD_TOOLS" "ndk;$NDK_VERSION"
+          echo "NDK_HOME=$ANDROID_HOME/ndk/$NDK_VERSION" >> "$GITHUB_ENV"
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-linux-android
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: ./src-tauri -> target
+      - run: npm ci
+      - run: npm run tauri -- android init --ci --skip-targets-install
+      - name: Set Android launcher name to CODEX
+        run: |
+          python3 - <<'PY'
+          import pathlib, re
+          res_dir = pathlib.Path("src-tauri/gen/android/app/src/main/res")
+          for strings in res_dir.glob("values*/strings.xml"):
+              txt = strings.read_text(encoding="utf-8")
+              for key in ("app_name", "main_activity_title"):
+                  txt = re.sub(
+                      rf'(<string name="{key}">)[^<]*(</string>)',
+                      r"\1CODEX\2",
+                      txt,
+                  )
+              strings.write_text(txt, encoding="utf-8")
+          PY
+      - name: Pin Android compileSdk/targetSdk to 36
+        run: |
+          python3 - <<'PY'
+          import pathlib, re
+          p = pathlib.Path("src-tauri/gen/android/app/build.gradle.kts")
+          txt = p.read_text(encoding="utf-8")
+          txt = re.sub(r"\bcompileSdk\s*=\s*\d+", "compileSdk = 36", txt)
+          txt = re.sub(r"\btargetSdk\s*=\s*\d+", "targetSdk = 36", txt)
+          if "isMinifyEnabled = true" not in txt:
+              txt = txt.replace(
+                  'getByName("release") {',
+                  'getByName("release") {\n            isMinifyEnabled = true\n            isShrinkResources = true',
+                  1,
+              )
+          if "useLegacyPackaging" in txt:
+              txt = re.sub(r"useLegacyPackaging\s*=\s*true", "useLegacyPackaging = false", txt)
+          else:
+              txt = txt.replace(
+                  "    compileOptions {",
+                  "    packaging {\n        jniLibs {\n            useLegacyPackaging = false\n        }\n    }\n    compileOptions {",
+                  1,
+              )
+          p.write_text(txt, encoding="utf-8")
+          PY
+      - name: Patch AndroidManifest soft input mode
+        run: |
+          python3 - <<'PY'
+          import pathlib, re
+          p = pathlib.Path("src-tauri/gen/android/app/src/main/AndroidManifest.xml")
+          txt = p.read_text(encoding="utf-8")
+          if "android:windowSoftInputMode" not in txt:
+              txt = re.sub(
+                  r'(<activity\b[^>]*android:name="\.MainActivity")',
+                  r'\1\n            android:windowSoftInputMode="adjustResize"',
+                  txt,
+                  count=1,
+              )
+          if "android:largeHeap" not in txt:
+              txt = re.sub(
+                  r'(<application\b)',
+                  r'\1 android:largeHeap="true"',
+                  txt,
+                  count=1,
+              )
+          p.write_text(txt, encoding="utf-8")
+          PY
+      - name: Build release APK
+        run: |
+          ok=0
+          for attempt in 1 2 3; do
+            if npm run tauri -- android build --apk --target aarch64 --ci; then
+              ok=1
+              break
+            fi
+            echo "Android release APK build failed on attempt $attempt, retrying..." >&2
+            sleep 20
+          done
+          if [ "$ok" -ne 1 ]; then
+            exit 1
+          fi
+      - name: Sign release APK
+        env:
+          KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+        run: |
+          umask 077
+          : "${KEYSTORE_BASE64:?Missing KEYSTORE_BASE64 secret}"
+          : "${KEYSTORE_PASSWORD:?Missing KEYSTORE_PASSWORD secret}"
+          : "${KEY_PASSWORD:?Missing KEY_PASSWORD secret}"
+          : "${KEY_ALIAS:?Missing KEY_ALIAS secret}"
+          keystore="$RUNNER_TEMP/codex-release.keystore"
+          aligned="$RUNNER_TEMP/codex-aligned.apk"
+          trap 'rm -f "$keystore" "$aligned"' EXIT
+          printf %s "$KEYSTORE_BASE64" | base64 --decode > "$keystore"
+          unsigned=$(find src-tauri/gen/android/app/build/outputs/apk -path '*/release/*-unsigned.apk' | head -n 1)
+          : "${unsigned:?Missing unsigned APK}"
+          "$ANDROID_HOME/build-tools/$BUILD_TOOLS/zipalign" -P 16 -f 4 "$unsigned" "$aligned"
+          "$ANDROID_HOME/build-tools/$BUILD_TOOLS/apksigner" sign \
+            --ks "$keystore" --ks-type PKCS12 --ks-key-alias "$KEY_ALIAS" \
+            --ks-pass env:KEYSTORE_PASSWORD --key-pass env:KEY_PASSWORD \
+            --v1-signing-enabled true \
+            --v2-signing-enabled true \
+            --v3-signing-enabled true \
+            --out "$RUNNER_TEMP/CODEX-0.9.15-signed.apk" \
+            "$aligned"
+      - name: Verify APK
+        run: |
+          apk="$RUNNER_TEMP/CODEX-0.9.15-signed.apk"
+          : "${apk:?Missing signed APK}"
+          verify_out=$("$ANDROID_HOME/build-tools/$BUILD_TOOLS/apksigner" verify --min-sdk-version 23 --verbose --print-certs "$apk")
+          echo "$verify_out"
+          echo "$verify_out" | grep -q "Verified using v2 scheme (APK Signature Scheme v2): true"
+          echo "$verify_out" | grep -q "Verified using v3 scheme (APK Signature Scheme v3): true"
+          "$ANDROID_HOME/build-tools/$BUILD_TOOLS/aapt" dump badging "$apk" | head -5
+      - uses: actions/upload-artifact@v7
+        with:
+          name: CODEX-0.9.15-signed-apk
+          path: ${{ runner.temp }}/CODEX-0.9.15-signed.apk
+          if-no-files-found: error
