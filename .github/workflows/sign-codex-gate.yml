@@ -50,7 +50,7 @@ jobs:
           echo "$out" | grep -qi "9c5f3c5f92588288e20556c9a281e6ce54ac136bcddef43bb00e6f556e141ea7"
           "$ANDROID_HOME/build-tools/$BUILD_TOOLS/aapt" dump badging CODEX-v0.9.18-signed.apk | grep -E "package:|application-label:|application-icon"
           "$ANDROID_HOME/build-tools/$BUILD_TOOLS/aapt" dump badging CODEX-v0.9.18-signed.apk | grep -q "application-label:'CODEX'"
-          "$ANDROID_HOME/build-tools/$BUILD_TOOLS/aapt" dump badging CODEX-v0.9.18-signed.apk | grep -q "versionCode='9018' versionName='0.9.17'"
+          "$ANDROID_HOME/build-tools/$BUILD_TOOLS/aapt" dump badging CODEX-v0.9.18-signed.apk | grep -q "versionCode='9018' versionName='0.9.18'"
           sha256sum CODEX-v0.9.18-signed.apk; stat -c%s CODEX-v0.9.18-signed.apk
       - uses: actions/upload-artifact@v7
         with:
