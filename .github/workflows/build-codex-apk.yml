@@ -69,7 +69,7 @@ jobs:
                   txt = re.sub(rf'(<string name="{key}">)[^<]*(</string>)', r"\1CODEX\2", txt)
               strings.write_text(txt, encoding="utf-8")
               print(strings, strings.read_text(encoding="utf-8"))
-          src_icons = pathlib.Path("src-tauri/icons/android")
+          src_icons = pathlib.Path("codex-icons/res")
           for item in src_icons.rglob("*"):
               if item.is_file():
                   dest = res_dir / item.relative_to(src_icons)
