@@ -14,8 +14,8 @@ jobs:
     steps:
       - name: Download unsigned gate APK
         run: |
-          curl -L --fail --retry 3 -o unsigned.apk "https://github.com/Dexsam07/codex-ka-link/releases/download/codex-v0.9.18-unsigned-gate/CODEX-v0.9.18-unsigned-gate.apk"
-          echo "9079d55cec502b5283a3577e51a75fb35f791674435d150bf298feafee8387f6  unsigned.apk" | sha256sum -c -
+          curl -L --fail --retry 3 -o unsigned.apk "https://github.com/Dexsam07/codex-ka-link/releases/download/codex-v0.9.19-unsigned-gate/CODEX-v0.9.19-unsigned-gate.apk"
+          echo "376a089319d1cc85260047db7aebd35dbebfabd1cde736d9ad6dc5ac616f8927  unsigned.apk" | sha256sum -c -
       - uses: actions/setup-java@v5
         with:
           distribution: temurin
@@ -42,18 +42,19 @@ jobs:
           trap 'rm -f "$keystore"' EXIT
           printf %s "$KEYSTORE_BASE64" | tr -d ' \n\r\t' | base64 --decode > "$keystore"
           "$ANDROID_HOME/build-tools/$BUILD_TOOLS/zipalign" -P 16 -f 4 unsigned.apk aligned.apk
-          "$ANDROID_HOME/build-tools/$BUILD_TOOLS/apksigner" sign --ks "$keystore" --ks-key-alias "$KEY_ALIAS" --ks-pass env:KEYSTORE_PASSWORD --key-pass env:KEY_PASSWORD --min-sdk-version 24 --v1-signing-enabled false --v2-signing-enabled true --v3-signing-enabled true --out CODEX-v0.9.18-signed.apk aligned.apk
+          "$ANDROID_HOME/build-tools/$BUILD_TOOLS/apksigner" sign --ks "$keystore" --ks-key-alias "$KEY_ALIAS" --ks-pass env:KEYSTORE_PASSWORD --key-pass env:KEY_PASSWORD --min-sdk-version 24 --v1-signing-enabled false --v2-signing-enabled true --v3-signing-enabled true --out CODEX-v0.9.19-signed.apk aligned.apk
       - name: Verify signer name version
         run: |
-          out=$("$ANDROID_HOME/build-tools/$BUILD_TOOLS/apksigner" verify --min-sdk-version 24 --verbose --print-certs CODEX-v0.9.18-signed.apk)
+          out=$("$ANDROID_HOME/build-tools/$BUILD_TOOLS/apksigner" verify --min-sdk-version 24 --verbose --print-certs CODEX-v0.9.19-signed.apk)
           echo "$out"
           echo "$out" | grep -qi "9c5f3c5f92588288e20556c9a281e6ce54ac136bcddef43bb00e6f556e141ea7"
-          "$ANDROID_HOME/build-tools/$BUILD_TOOLS/aapt" dump badging CODEX-v0.9.18-signed.apk | grep -E "package:|application-label:|application-icon"
-          "$ANDROID_HOME/build-tools/$BUILD_TOOLS/aapt" dump badging CODEX-v0.9.18-signed.apk | grep -q "application-label:'CODEX'"
-          "$ANDROID_HOME/build-tools/$BUILD_TOOLS/aapt" dump badging CODEX-v0.9.18-signed.apk | grep -q "versionCode='9018' versionName='0.9.18'"
-          sha256sum CODEX-v0.9.18-signed.apk; stat -c%s CODEX-v0.9.18-signed.apk
+          "$ANDROID_HOME/build-tools/$BUILD_TOOLS/aapt" dump badging CODEX-v0.9.19-signed.apk | grep -E "package:|application-label:|application-icon"
+          "$ANDROID_HOME/build-tools/$BUILD_TOOLS/aapt" dump badging CODEX-v0.9.19-signed.apk | grep -q "package: name='com.ldjx.accountmanager'"
+          "$ANDROID_HOME/build-tools/$BUILD_TOOLS/aapt" dump badging CODEX-v0.9.19-signed.apk | grep -q "application-label:'CODEX'"
+          "$ANDROID_HOME/build-tools/$BUILD_TOOLS/aapt" dump badging CODEX-v0.9.19-signed.apk | grep -q "versionCode='9019' versionName='0.9.19'"
+          sha256sum CODEX-v0.9.19-signed.apk; stat -c%s CODEX-v0.9.19-signed.apk
       - uses: actions/upload-artifact@v7
         with:
-          name: CODEX-v0.9.18-signed-apk
-          path: CODEX-v0.9.18-signed.apk
+          name: CODEX-v0.9.19-signed-apk
+          path: CODEX-v0.9.19-signed.apk
           if-no-files-found: error
