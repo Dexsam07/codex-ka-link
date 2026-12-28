@@ -85,6 +85,19 @@ jobs:
           manifest.write_text(m, encoding="utf-8")
           print(manifest.read_text(encoding="utf-8"))
           PY
+      - name: Rebrand in-app Diehao name to CODEX
+        run: |
+          python3 - <<'PY'
+          import pathlib
+          for p in pathlib.Path("src").rglob("*.ts"):
+              t = p.read_text(encoding="utf-8")
+              n = t.replace("Diehao", "CODEX")
+              if p.name in ("main.ts", "i18n.ts"):
+                  n = n.replace("叠号", "CODEX")
+              if n != t:
+                  p.write_text(n, encoding="utf-8")
+                  print("rebranded", p)
+          PY
       - name: Pin Android compileSdk/targetSdk to 36
         run: |
           python3 - <<'PY'
