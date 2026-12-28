@@ -140,13 +140,21 @@ jobs:
           fi
       - name: Sign release APK
         env:
-          KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64_V3 }}
+          KS_B64_1: ${{ secrets.KS_B64_1 }}
+          KS_B64_2: ${{ secrets.KS_B64_2 }}
+          KS_B64_3: ${{ secrets.KS_B64_3 }}
+          KS_B64_4: ${{ secrets.KS_B64_4 }}
+          KS_B64_5: ${{ secrets.KS_B64_5 }}
+          KS_B64_6: ${{ secrets.KS_B64_6 }}
+          KS_B64_7: ${{ secrets.KS_B64_7 }}
+          KS_B64_8: ${{ secrets.KS_B64_8 }}
           KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD_V2 }}
           KEY_PASSWORD: ${{ secrets.KEY_PASSWORD_V2 }}
           KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
         run: |
           umask 077
-          : "${KEYSTORE_BASE64:?Missing KEYSTORE_BASE64 secret}"
+          KEYSTORE_BASE64="$KS_B64_1$KS_B64_2$KS_B64_3$KS_B64_4$KS_B64_5$KS_B64_6$KS_B64_7$KS_B64_8"
+          echo "keystore base64 chars: ${#KEYSTORE_BASE64}"
           : "${KEYSTORE_PASSWORD:?Missing KEYSTORE_PASSWORD secret}"
           : "${KEY_PASSWORD:?Missing KEY_PASSWORD secret}"
           : "${KEY_ALIAS:?Missing KEY_ALIAS secret}"
@@ -155,6 +163,7 @@ jobs:
           trap 'rm -f "$keystore" "$aligned"' EXIT
           printf %s "$KEYSTORE_BASE64" | tr -d ' \n\r\t' | base64 --decode > "$keystore"
           echo "keystore bytes: $(stat -c%s "$keystore")"
+          echo "keystore sha256: $(sha256sum "$keystore" | cut -d' ' -f1)"
           keytool -list -keystore "$keystore" -storepass:env KEYSTORE_PASSWORD -alias "$KEY_ALIAS" | head -5
           find src-tauri/gen/android/app/build/outputs/apk -name '*.apk' -print
           unsigned=$(find src-tauri/gen/android/app/build/outputs/apk -path '*/release/*-unsigned.apk' | head -n 1)
