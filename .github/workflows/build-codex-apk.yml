@@ -183,7 +183,7 @@ jobs:
         run: |
           apk="$RUNNER_TEMP/CODEX-0.9.15-signed.apk"
           : "${apk:?Missing signed APK}"
-          verify_out=$("$ANDROID_HOME/build-tools/$BUILD_TOOLS/apksigner" verify --min-sdk-version 23 --verbose --print-certs "$apk")
+          verify_out=$("$ANDROID_HOME/build-tools/$BUILD_TOOLS/apksigner" verify --min-sdk-version 24 --verbose --print-certs "$apk")
           echo "$verify_out"
           echo "$verify_out" | grep -q "Verified using v2 scheme (APK Signature Scheme v2): true"
           echo "$verify_out" | grep -q "Verified using v3 scheme (APK Signature Scheme v3): true"
